@@ -1,0 +1,60 @@
+name: Deploy production
+
+on:
+  push:
+    branches:
+      - production
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  GCP_PROJECT_ID: project-fe1fca24-6240-4beb-abe
+  GCP_REGION: europe-west1
+  SERVICE_NAME: addis-experience-be
+  ARTIFACT_REPOSITORY: addis-experience
+  WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+  DEPLOYMENT_SERVICE_ACCOUNT: ${{ vars.GCP_DEPLOYMENT_SERVICE_ACCOUNT }}
+
+jobs:
+  deploy:
+    name: Build and deploy to Cloud Run
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out production
+        uses: actions/checkout@v4
+
+      - name: Validate required secrets
+        env:
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          PRODUCTION_DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+        run: |
+          test -n "$JWT_SECRET" || (echo "::error::JWT_SECRET is not configured" && exit 1)
+          test -n "$PRODUCTION_DATABASE_URL" || (echo "::error::PRODUCTION_DATABASE_URL is not configured" && exit 1)
+          test -n "$WORKLOAD_IDENTITY_PROVIDER" || (echo "::error::GCP_WORKLOAD_IDENTITY_PROVIDER repository variable is not configured" && exit 1)
+          test -n "$DEPLOYMENT_SERVICE_ACCOUNT" || (echo "::error::GCP_DEPLOYMENT_SERVICE_ACCOUNT repository variable is not configured" && exit 1)
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ env.DEPLOYMENT_SERVICE_ACCOUNT }}
+
+      - name: Set up Google Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Build and deploy
+        env:
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          PRODUCTION_DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+          CORS_ALLOWED_ORIGINS: ${{ secrets.CORS_ALLOWED_ORIGINS }}
+        run: |
+          gcloud run deploy "$SERVICE_NAME" \
+            --project="$GCP_PROJECT_ID" \
+            --region="$GCP_REGION" \
+            --source=. \
+            --dockerfile=Dockerfile.prod \
+            --allow-unauthenticated \
+            --set-env-vars="ENVIRONMENT=production,JWT_SECRET=${JWT_SECRET},PRODUCTION_DATABASE_URL=${PRODUCTION_DATABASE_URL},CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-}"
