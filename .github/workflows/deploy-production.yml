@@ -51,10 +51,16 @@ jobs:
           PRODUCTION_DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
           CORS_ALLOWED_ORIGINS: ${{ secrets.CORS_ALLOWED_ORIGINS }}
         run: |
+          IMAGE="us-central1-docker.pkg.dev/$GCP_PROJECT_ID/$ARTIFACT_REPOSITORY/$SERVICE_NAME:$GITHUB_SHA"
+          cp Dockerfile.prod Dockerfile
+          gcloud builds submit \
+            --project="$GCP_PROJECT_ID" \
+            --tag="$IMAGE" \
+            .
+
           gcloud run deploy "$SERVICE_NAME" \
             --project="$GCP_PROJECT_ID" \
             --region="$GCP_REGION" \
-            --source=. \
-            --dockerfile=Dockerfile.prod \
+            --image="$IMAGE" \
             --allow-unauthenticated \
             --set-env-vars="ENVIRONMENT=production,JWT_SECRET=${JWT_SECRET},PRODUCTION_DATABASE_URL=${PRODUCTION_DATABASE_URL},CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-}"
