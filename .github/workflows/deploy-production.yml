@@ -53,11 +53,25 @@ jobs:
         run: |
           IMAGE="us-central1-docker.pkg.dev/$GCP_PROJECT_ID/$ARTIFACT_REPOSITORY/$SERVICE_NAME:$GITHUB_SHA"
           cp Dockerfile.prod Dockerfile
-          gcloud builds submit \
+          BUILD_ID=$(gcloud builds submit \
             --project="$GCP_PROJECT_ID" \
             --tag="$IMAGE" \
-            --suppress-logs \
-            .
+            --async \
+            --format='value(id)' \
+            .)
+
+          for _ in $(seq 1 120); do
+            BUILD_STATUS=$(gcloud builds describe "$BUILD_ID" \
+              --project="$GCP_PROJECT_ID" \
+              --format='value(status)')
+            case "$BUILD_STATUS" in
+              SUCCESS) break ;;
+              FAILURE|CANCELLED|INTERNAL_ERROR|TIMEOUT) exit 1 ;;
+            esac
+            sleep 5
+          done
+
+          test "$BUILD_STATUS" = "SUCCESS" || (echo "::error::Cloud Build did not finish successfully" && exit 1)
 
           gcloud run deploy "$SERVICE_NAME" \
             --project="$GCP_PROJECT_ID" \
