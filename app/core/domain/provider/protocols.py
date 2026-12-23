@@ -1,0 +1,19 @@
+from __future__ import annotations
+
+from typing import Generic, TypeVar
+from uuid import UUID
+
+from app.core.domain.provider.entities import ProviderEntity
+
+SessionType = TypeVar("SessionType")
+
+
+class ProviderRepositoryInterface(Generic[SessionType]):
+    async def create(self, provider: ProviderEntity) -> ProviderEntity: ...
+    async def get_by_id(self, provider_id: UUID) -> ProviderEntity | None: ...
+    async def get_by_ids(self, provider_ids: list[UUID]) -> list[ProviderEntity]: ...
+    async def get_by_user_id(self, user_id: UUID) -> ProviderEntity | None: ...
+    async def update(self, provider: ProviderEntity) -> ProviderEntity: ...
+    async def list(
+        self, *, q: str | None, verified: bool | None, include_inactive: bool, limit: int, offset: int
+    ) -> tuple[list[ProviderEntity], int]: ...

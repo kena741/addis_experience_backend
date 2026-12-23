@@ -1,0 +1,68 @@
+services:
+  db:
+    image: postgres:17
+    container_name: addis-experience-database
+    volumes:
+      - postgres_data:/var/lib/postgresql/data/
+    networks:
+      - addis-network
+    ports:
+      - "5445:5432"
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-addis_user}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-addis_password}
+      - POSTGRES_DB=${POSTGRES_DB:-addis_experience}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -d $${POSTGRES_DB} -U $${POSTGRES_USER}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 3s
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: addis-experience-backend
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      - PYTHONUNBUFFERED=1
+      - DEVELOPMENT_DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-addis_user}:${POSTGRES_PASSWORD:-addis_password}@db:5432/${POSTGRES_DB:-addis_experience}
+    volumes:
+      - .:/opt/app
+      - /opt/app/.venv
+    networks:
+      - addis-network
+
+  alembic:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: addis-experience-alembic
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      - PYTHONUNBUFFERED=1
+      - DEVELOPMENT_DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-addis_user}:${POSTGRES_PASSWORD:-addis_password}@db:5432/${POSTGRES_DB:-addis_experience}
+    volumes:
+      - .:/opt/app
+      - /opt/app/.venv
+    networks:
+      - addis-network
+    entrypoint: ["alembic", "-c", "/opt/app/app/persistence/sqlalchemy/alembic.ini"]
+
+volumes:
+  postgres_data:
+
+networks:
+  addis-network:
+    driver: bridge
